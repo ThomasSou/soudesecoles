@@ -11,6 +11,8 @@ import {
   apercuEmail,
   construireNewsletter,
   executerAutomatismes,
+  libererEnvoi,
+  reserverEnvoi,
 } from "../../../lib/partenairesAuto";
 
 export const dynamic = "force-dynamic";
@@ -114,6 +116,52 @@ export async function POST(request) {
       const d = await creerCampagne(request, c.blocs, c.sujet, SEGMENT_FAMILLES, { brouillon: true });
       return NextResponse.json({ ok: true, campaignId: d.campaignId, exemple: c.exemple });
     } catch (e) {
+      return NextResponse.json({ error: e.message }, { status: 500 });
+    }
+  }
+
+  // Envoi exceptionnel de l'e-mail du mois, quand les messages ont été validés
+  // APRÈS le passage automatique du 1er (6 h). Ce passage a alors reporté au
+  // mois suivant les messages encore « soumis » : on ramène sur le mois en
+  // cours ceux déposés avant le 1er, on prépare l'e-mail (images copiées, donc
+  // durables) en BROUILLON dans « E-mails », et on l'inscrit au journal pour
+  // que la tâche automatique ne l'envoie pas une 2e fois.
+  if (body.action === "envoi_exceptionnel") {
+    if (auth.service) return NextResponse.json({ error: "Réservé au bureau." }, { status: 403 });
+    const admin = auth.admin;
+    const mois = jour.iso.slice(0, 7);
+    const { data: dejaFait } = await admin
+      .from("partenaire_emails_auto")
+      .select("id")
+      .eq("type", "newsletter")
+      .eq("cle", mois)
+      .maybeSingle();
+    if (dejaFait) {
+      return NextResponse.json({ error: "L'e-mail de ce mois a déjà été créé (voir E-mails)." }, { status: 409 });
+    }
+    await admin
+      .from("partenaire_messages")
+      .update({ mois_cible: mois })
+      .eq("type", "email")
+      .eq("statut", "valide")
+      .eq("mois_cible", ajouterMois(mois, 1))
+      .lt("created_at", new Date(`${mois}-01T00:00:00+01:00`).toISOString()); // minuit à Paris, en UTC
+    const contenu = await construireNewsletter(admin, mois, { copierImages: true });
+    if (contenu.messages.length === 0) {
+      return NextResponse.json({ error: "Aucun message validé pour ce mois : validez d'abord les messages des partenaires." }, { status: 400 });
+    }
+    if (!(await reserverEnvoi(admin, "newsletter", mois, null, { messages: contenu.messages.length, exceptionnel: true }))) {
+      return NextResponse.json({ error: "L'e-mail de ce mois a déjà été créé (voir E-mails)." }, { status: 409 });
+    }
+    try {
+      const d = await creerCampagne(request, contenu.blocs, contenu.sujet, SEGMENT_FAMILLES, { brouillon: true });
+      await admin
+        .from("partenaire_messages")
+        .update({ statut: "publie", publie_le: new Date().toISOString() })
+        .in("id", contenu.messages.map((m) => m.id));
+      return NextResponse.json({ ok: true, campaignId: d.campaignId, messages: contenu.messages.length, sujet: contenu.sujet });
+    } catch (e) {
+      await libererEnvoi(admin, "newsletter", mois);
       return NextResponse.json({ error: e.message }, { status: 500 });
     }
   }
