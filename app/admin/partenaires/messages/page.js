@@ -189,8 +189,7 @@ function EmailsAutomatiques({ accessToken }) {
           qui ont déjà envoyé.
         </li>
         <li>
-          <strong>15 jours avant chaque événement</strong> : rappel aux partenaires — la table pour leurs prospectus, à nous
-          remettre 48 h avant.
+          <strong>10 jours avant chaque événement</strong> : rappel aux partenaires — une table partenaires leur est réservée ; documents à déposer au début de l&apos;événement ou dans la boîte aux lettres du Sou.
         </li>
         <li>
           <strong>Le 1er de chaque mois</strong> (dès le {dateFr2(etat?.debutNewsletter) || "01/11/2026"}) : e-mail « Les

@@ -17,7 +17,7 @@ import {
 //
 //   - le 22 de chaque mois : rappel aux partenaires qui n'ont pas encore
 //     envoyé leur message pour la prochaine parution (limite : le 28) ;
-//   - 15 jours avant chaque événement : la table pour leurs prospectus ;
+//   - 10 jours avant chaque événement : la table pour leurs prospectus ;
 //   - le 1er de chaque mois : e-mail aux familles, s'il y a au moins un
 //     message validé pour le mois.
 //
@@ -88,22 +88,21 @@ export function rappelMensuel({ nom, parution }) {
   return { sujet, html: gabarit({ titre: "Votre actualité pour les familles", paragraphes, bouton }), texte: texteDe(paragraphes, bouton) };
 }
 
-// --- 2. Rappel 15 jours avant un événement : la table des prospectus ------
+// --- 2. Rappel 10 jours avant un événement : la table des prospectus ------
 export function rappelEvenement({ nom, evenement }) {
   const dateTexte = dateLongue(evenement.date_debut);
-  const limite = dateLongue(ajouterJours(evenement.date_debut, -2));
   const lieu = evenement.lieu ? ` (${esc(evenement.lieu)})` : "";
-  const sujet = `${evenement.name} le ${dateTexte} : une table à votre disposition`;
+  const sujet = `${evenement.name} le ${dateTexte} : une table partenaires vous est réservée`;
   const paragraphes = [
     `Bonjour${nom ? ` ${esc(nom)}` : ""},`,
     `Le Sou des Écoles organise <strong>${esc(evenement.name)}</strong> le <strong>${esc(dateTexte)}</strong>${lieu}.`,
-    `Comme à chaque événement, nous mettons à votre disposition <strong>une table</strong> pour y présenter vos prospectus, cartes de visite, bons de réduction et autres supports publicitaires.`,
-    `Pour cela, merci de nous remettre vos documents <strong>au plus tard 48 heures avant l'événement</strong>, c'est-à-dire avant le <strong>${esc(limite)}</strong> :`,
-    `• soit ${esc(LIEU_DEPOT)} ;<br />• soit en main propre à un membre du bureau (répondez à cet e-mail pour convenir d'un moment).`,
-    `Nous nous occupons de les installer sur la table le jour J.`,
+    `Comme à chaque événement, une <strong>table partenaires</strong> vous est réservée : vous pouvez y déposer vos prospectus, cartes de visite, bons de réduction et autres supports.`,
+    `Pour nous les faire passer, deux possibilités :`,
+    `• <strong>au début de l'événement</strong>, directement sur place ;<br />• ou ${esc(LIEU_DEPOT)}.`,
+    `Nous nous occupons de les installer sur la table.`,
     `Merci de votre soutien aux écoles de Montmerle-Lurcy.<br />Le bureau du Sou des Écoles`,
   ];
-  return { sujet, html: gabarit({ titre: "Une table pour vos documents", paragraphes }), texte: texteDe(paragraphes) };
+  return { sujet, html: gabarit({ titre: "Une table partenaires pour vos documents", paragraphes }), texte: texteDe(paragraphes) };
 }
 
 // --- 3. E-mail mensuel aux familles ---------------------------------------
@@ -347,14 +346,14 @@ export async function executerAutomatismes(admin, { maintenant = new Date(), cre
     }
   }
 
-  // 2. Rappel d'événement : 15 jours avant (fenêtre de 15 à 5 jours).
+  // 2. Rappel d'événement : 10 jours avant (fenêtre de 10 à 3 jours, si la tâche a manqué un jour).
   if (jour.iso >= DEBUT_RAPPELS_PARTENAIRES) {
     const { data: evenements } = await admin
       .from("site_evenements")
       .select("slug, name, date_debut, lieu")
       .eq("visible", true)
-      .gte("date_debut", ajouterJours(jour.iso, 5))
-      .lte("date_debut", ajouterJours(jour.iso, 15));
+      .gte("date_debut", ajouterJours(jour.iso, 3))
+      .lte("date_debut", ajouterJours(jour.iso, 10));
     if ((evenements || []).length > 0) {
       const destinataires = await partenairesDestinataires(admin);
       for (const ev of evenements) {
