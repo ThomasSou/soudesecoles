@@ -34,7 +34,7 @@ const CLE_ALERTE = {
   "/admin/messages": "messages",
   "/admin/enseignants": "enseignants",
   "/admin/remboursements": "remboursements",
-  "/admin/partenaires": "pagesPartenaires",
+  "/admin/partenaires": "partenaires", // pages publiques + messages du mois à valider
 };
 
 // Enveloppe commune au back-office : vérifie que l'utilisateur connecté fait

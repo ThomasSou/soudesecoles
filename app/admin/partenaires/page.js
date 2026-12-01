@@ -212,13 +212,17 @@ function PartenairesListe({ accessToken }) {
   const [partenaires, setPartenaires] = useState([]);
   const [chargement, setChargement] = useState(true);
   const [nbPages, setNbPages] = useState(0);
+  const [nbMessages, setNbMessages] = useState(0);
 
   // Pages publiques envoyées par les partenaires et en attente du bureau :
   // c'est ce qui fait passer l'onglet « Partenaires » en rouge.
   useEffect(() => {
     fetch("/api/admin/alertes", { headers: { Authorization: `Bearer ${accessToken}` } })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setNbPages(d?.alertes?.pagesPartenaires || 0))
+      .then((d) => {
+        setNbPages(d?.alertes?.pagesPartenaires || 0);
+        setNbMessages(d?.alertes?.messagesPartenaires || 0);
+      })
       .catch(() => {});
   }, [accessToken]);
 
@@ -250,11 +254,20 @@ function PartenairesListe({ accessToken }) {
         </Link>
       )}
 
+      {nbMessages > 0 && (
+        <Link
+          href="/admin/partenaires/messages"
+          className="block mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 hover:bg-red-100"
+        >
+          {nbMessages} message{nbMessages > 1 ? "s" : ""} de partenaire pour l&apos;e-mail du mois à valider →
+        </Link>
+      )}
+
       <CreerFichesSite accessToken={accessToken} onFait={recharger} />
 
       <div className="flex flex-wrap gap-3 mb-6 text-sm">
-        <Link href="/admin/partenaires/messages" className="text-sou-blue underline">
-          Messages « nouveautés » à modérer →
+        <Link href="/admin/partenaires/messages" className={nbMessages > 0 ? "font-bold text-red-600 underline" : "text-sou-blue underline"}>
+          Messages « nouveautés » à modérer{nbMessages > 0 ? ` (${nbMessages})` : ""} →
         </Link>
         <Link href="/admin/partenaires/pages" className={nbPages > 0 ? "font-bold text-red-600 underline" : "text-sou-blue underline"}>
           Pages publiques à valider{nbPages > 0 ? ` (${nbPages})` : ""} →
