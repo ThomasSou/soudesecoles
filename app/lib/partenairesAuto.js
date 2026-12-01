@@ -288,7 +288,7 @@ async function partenairesDestinataires(admin) {
 
 // Journal : renvoie true si cet envoi est nouveau (et le réserve), false s'il
 // a déjà été fait. Inscrit AVANT l'envoi ; retiré si l'envoi échoue.
-async function reserverEnvoi(admin, type, cle, partenaireId = null, detail = null) {
+export async function reserverEnvoi(admin, type, cle, partenaireId = null, detail = null) {
   const { error } = await admin
     .from("partenaire_emails_auto")
     .insert({ type, cle, partenaire_id: partenaireId, detail });
@@ -296,7 +296,7 @@ async function reserverEnvoi(admin, type, cle, partenaireId = null, detail = nul
   if (/duplicate|unique/i.test(error.message || "")) return false;
   throw new Error(error.message);
 }
-const libererEnvoi = (admin, type, cle) =>
+export const libererEnvoi = (admin, type, cle) =>
   admin.from("partenaire_emails_auto").delete().eq("type", type).eq("cle", cle);
 
 async function envoyerAuPartenaire(admin, p, type, cle, contenu, detail) {

@@ -149,6 +149,20 @@ function EmailsAutomatiques({ accessToken }) {
     );
   }
 
+  async function envoiExceptionnel() {
+    if (!window.confirm("Préparer maintenant l'e-mail du mois aux familles, avec les messages validés ? Il sera créé en BROUILLON dans E-mails : relisez-le puis cliquez sur Envoyer.")) return;
+    setOccupe(true);
+    setMessage("");
+    const res = await fetch("/api/admin/partenaires-auto", { method: "POST", headers: entetes, body: JSON.stringify({ action: "envoi_exceptionnel" }) });
+    const d = await res.json().catch(() => ({}));
+    setOccupe(false);
+    setMessage(
+      res.ok
+        ? `E-mail préparé avec ${d.messages} message(s) : il vous attend en BROUILLON dans E-mails (« ${d.sujet} »). Relisez l'aperçu, puis envoyez.`
+        : d.error || "Préparation impossible."
+    );
+  }
+
   async function simuler() {
     setOccupe(true);
     setMessage("");
@@ -190,6 +204,9 @@ function EmailsAutomatiques({ accessToken }) {
         <button className={bouton} disabled={occupe} onClick={() => voir("rappel_evenement")}>Aperçu : table d&apos;événement</button>
         <button className={bouton} disabled={occupe} onClick={brouillon}>Créer le brouillon (familles)</button>
         <button className={bouton} disabled={occupe} onClick={simuler}>Que ferait la tâche aujourd&apos;hui ?</button>
+        <button className={`${bouton} border-amber-600 text-amber-700`} disabled={occupe} onClick={envoiExceptionnel}>
+          Envoi exceptionnel du mois (messages validés en retard)
+        </button>
       </div>
       {message && <p className="text-sm text-slate-700">{message}</p>}
       {apercu && (
