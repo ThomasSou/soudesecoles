@@ -3,6 +3,7 @@ import {
   resolvePartenaireSession,
   niveauActifPartenaire,
   compterMessagesMois,
+  verifierQuotaEmail,
 } from "../../../lib/partenaires";
 import { jourLimiteMessage, ajouterMois, moisLibelle, moisParution, nomDuMois } from "../../../lib/datesParis";
 
@@ -36,7 +37,7 @@ export async function GET(request) {
   // Mois de PARUTION visé : l'e-mail aux familles part le 1er de chaque mois ;
   // un message reçu jusqu'au 28 paraît le 1er du mois suivant.
   const mois = moisParution();
-  const utilisesEmail = await compterMessagesMois(admin, partenaire.id, "email", mois);
+  const quotaAn = await verifierQuotaEmail(admin, partenaire.id, mois, config);
 
   return NextResponse.json({
     ok: true,
@@ -48,9 +49,10 @@ export async function GET(request) {
       moisCibleLibelle: moisLibelle(mois),
       parutionLe: `1er ${nomDuMois(mois)}`,
       limiteLe: `${jourLimiteMessage(ajouterMois(mois, -1))} ${nomDuMois(ajouterMois(mois, -1))}`,
-      quotaEmail: config?.quota_email ?? 0,
-      utilisesEmail,
-      restantEmail: Math.max(0, (config?.quota_email ?? 0) - utilisesEmail),
+      quotaEmail: quotaAn.quotaAn, // par AN (année civile de la parution)
+      utilisesEmail: quotaAn.utilisesAn,
+      restantEmail: quotaAn.dejaCeMois ? 0 : quotaAn.restantAn,
+      dejaCeMois: quotaAn.dejaCeMois,
     },
   });
 }
@@ -86,12 +88,17 @@ export async function POST(request) {
         { status: 403 }
       );
     }
-    const utilises = await compterMessagesMois(admin, partenaire.id, type, moisCible);
-    if (utilises >= quota) {
-      return NextResponse.json(
-        { error: `Quota atteint pour ${moisCible} (${quota} message${quota > 1 ? "s" : ""} / mois pour le niveau ${config.libelle}).` },
-        { status: 409 }
-      );
+    if (type === "email") {
+      const v = await verifierQuotaEmail(admin, partenaire.id, moisCible, config);
+      if (!v.ok) return NextResponse.json({ error: v.erreur }, { status: 409 });
+    } else {
+      const utilises = await compterMessagesMois(admin, partenaire.id, type, moisCible);
+      if (utilises >= quota) {
+        return NextResponse.json(
+          { error: `Quota atteint pour ${moisCible} (${quota} message${quota > 1 ? "s" : ""} / mois pour le niveau ${config.libelle}).` },
+          { status: 409 }
+        );
+      }
     }
   }
 

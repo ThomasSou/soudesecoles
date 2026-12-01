@@ -155,7 +155,7 @@ function MesMessagesNouveautes({ accessToken }) {
       <p className="text-sm text-slate-500 mb-4">
         {q.libelleNiveau
           ? q.quotaEmail > 0
-            ? `Niveau ${q.libelleNiveau} : ${q.quotaEmail} message(s) par mois — ${q.restantEmail} restant(s) pour la parution de ${q.moisCibleLibelle || q.moisCible}.`
+            ? `Niveau ${q.libelleNiveau} : ${q.quotaEmail} message(s) par an, un seul par parution — ${q.utilisesEmail} utilisé(s) cette année. ${q.dejaCeMois ? `Vous avez déjà un message pour la parution de ${q.moisCibleLibelle || q.moisCible}.` : q.restantEmail > 0 ? `Vous pouvez en déposer un pour la parution de ${q.moisCibleLibelle || q.moisCible}.` : "Quota annuel atteint."}`
             : `Le niveau ${q.libelleNiveau} ne comprend pas de message mensuel. Contactez le bureau si vous souhaitez en savoir plus.`
           : "Aucune période de partenariat active pour le moment : contactez le bureau."}
         {" "}Vous pouvez joindre une image (4 Mo maximum) ; chaque message est relu par le bureau avant parution.

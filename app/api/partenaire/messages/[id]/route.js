@@ -3,6 +3,7 @@ import {
   resolvePartenaireSession,
   niveauActifPartenaire,
   compterMessagesMois,
+  verifierQuotaEmail,
 } from "../../../../lib/partenaires";
 import { moisParution } from "../../../../lib/datesParis";
 
@@ -107,12 +108,17 @@ export async function PATCH(request, { params }) {
       );
     }
     const quota = type === "reseau" ? config.quota_reseau ?? 0 : config.quota_email ?? 0;
-    const utilises = await compterMessagesMois(admin, partenaire.id, type, moisCible);
-    if (utilises >= quota) {
-      return NextResponse.json(
-        { error: `Quota atteint pour ${moisCible} (${quota} / mois, niveau ${config.libelle}).` },
-        { status: 409 }
-      );
+    if (type === "email") {
+      const v = await verifierQuotaEmail(admin, partenaire.id, moisCible, config, { exclureId: message.id });
+      if (!v.ok) return NextResponse.json({ error: v.erreur }, { status: 409 });
+    } else {
+      const utilises = await compterMessagesMois(admin, partenaire.id, type, moisCible);
+      if (utilises >= quota) {
+        return NextResponse.json(
+          { error: `Quota atteint pour ${moisCible} (${quota} / mois, niveau ${config.libelle}).` },
+          { status: 409 }
+        );
+      }
     }
     update.statut = "soumis";
     update.soumis_le = new Date().toISOString();
