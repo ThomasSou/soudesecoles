@@ -77,6 +77,33 @@ export async function compterMessagesMois(admin, partenaireId, type, moisCible) 
   return count || 0;
 }
 
+// Quota des messages e-mail (« nouveautés » envoyées aux familles le 1er du
+// mois) : le niveau fixe un nombre de messages PAR AN (année civile de la
+// parution), et jamais plus d'un message par parution, puisque l'e-mail aux
+// familles ne part qu'une fois par mois. Renvoie { ok, erreur, quotaAn,
+// utilisesAn, restantAn, dejaCeMois }.
+export async function verifierQuotaEmail(admin, partenaireId, moisCible, config, { exclureId = null } = {}) {
+  const quotaAn = config?.quota_email ?? 0;
+  const an = String(moisCible || "").slice(0, 4);
+  let q = admin
+    .from("partenaire_messages")
+    .select("id, mois_cible")
+    .eq("partenaire_id", partenaireId)
+    .eq("type", "email")
+    .like("mois_cible", `${an}-%`)
+    .in("statut", ["soumis", "valide", "publie"]);
+  if (exclureId) q = q.neq("id", exclureId);
+  const { data } = await q;
+  const utilisesAn = (data || []).length;
+  const dejaCeMois = (data || []).some((m) => m.mois_cible === moisCible);
+  const restantAn = Math.max(0, quotaAn - utilisesAn);
+  let erreur = null;
+  if (quotaAn <= 0) erreur = `Votre niveau (${config?.libelle || "?"}) ne comprend pas de message dans l'e-mail aux familles.`;
+  else if (dejaCeMois) erreur = "Vous avez déjà un message pour cette parution : un seul message par mois.";
+  else if (restantAn <= 0) erreur = `Quota annuel atteint : ${quotaAn} message${quotaAn > 1 ? "s" : ""} par an pour le niveau ${config?.libelle || "?"} (année ${an}).`;
+  return { ok: !erreur, erreur, quotaAn, utilisesAn, restantAn, dejaCeMois };
+}
+
 // --- Historique des offres d'avantages --------------------------------
 // Best-effort : on n'échoue jamais l'action de l'utilisateur si l'écriture
 // de l'historique rate.

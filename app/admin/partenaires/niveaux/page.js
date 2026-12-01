@@ -47,7 +47,7 @@ function LigneNiveau({ accessToken, niveau, onMaj }) {
             className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
         </label>
         <label className="text-sm">
-          <span className="text-xs font-semibold text-slate-500">Messages e-mail / mois</span>
+          <span className="text-xs font-semibold text-slate-500">Messages e-mail / an <span className="font-normal">(1 par mois au plus)</span></span>
           <input type="number" min="0" value={form.quota_email}
             onChange={(e) => maj("quota_email", e.target.value)}
             className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />

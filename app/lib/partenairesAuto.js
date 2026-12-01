@@ -1,5 +1,5 @@
 import { sendMail, CONTACT_EMAIL } from "./mail";
-import { statutPeriodePartenaire } from "./partenaires";
+import { statutPeriodePartenaire, verifierQuotaEmail } from "./partenaires";
 import { BLUE, GOLD, SITE_URL } from "./emailBlocks";
 import {
   JOUR_LIMITE_MESSAGE,
@@ -329,14 +329,10 @@ export async function executerAutomatismes(admin, { maintenant = new Date(), cre
     const destinataires = await partenairesDestinataires(admin);
     for (const p of destinataires) {
       if (!p.config || (p.config.quota_email ?? 0) <= 0) continue;
-      const { count } = await admin
-        .from("partenaire_messages")
-        .select("id", { count: "exact", head: true })
-        .eq("partenaire_id", p.id)
-        .eq("type", "email")
-        .eq("mois_cible", parution)
-        .in("statut", ["soumis", "valide", "publie"]);
-      if ((count || 0) > 0) continue; // a déjà envoyé : pas de rappel
+      // Pas de rappel s'il a déjà un message pour cette parution, ou si son
+      // quota annuel est épuisé.
+      const v = await verifierQuotaEmail(admin, p.id, parution, p.config);
+      if (!v.ok) continue;
       if (simulation) {
         bilan.rappelsMensuels++;
         continue;
