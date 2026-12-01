@@ -109,6 +109,25 @@ function TableauDeBord({ token, perms }) {
     );
   }
 
+  if (perms.partenaires) {
+    const nb = alertes?.partenaires;
+    cartes.push(
+      <Link
+        key="partenaires"
+        href={alertes?.messagesPartenaires ? "/admin/partenaires/messages" : "/admin/partenaires"}
+        className={`border rounded-xl p-6 transition-colors ${urgent(nb)}`}
+      >
+        <p className="text-sm text-slate-500">Partenaires</p>
+        <p className={`text-3xl font-bold mt-1 ${chiffre(nb)}`}>{alertes ? nb : "—"}</p>
+        <p className="text-sm text-slate-500 mt-1">
+          {alertes
+            ? `${alertes.messagesPartenaires} message(s) pour l'e-mail du mois, ${alertes.pagesPartenaires} page(s) publique(s) à valider`
+            : "messages et pages à valider"}
+        </p>
+      </Link>
+    );
+  }
+
   if (perms.remboursements) {
     const nb = alertes?.remboursements;
     cartes.push(
