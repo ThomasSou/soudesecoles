@@ -47,9 +47,12 @@ export async function GET(request) {
   ]);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
+  // Séries proposées pour une NOUVELLE facture : les actives (migration 0065 :
+  // série unique F ; PA et MN gardées pour l'historique seulement).
+  const seriesActives = (series || []).filter((s) => s.active !== false);
   const annee = new Date().getFullYear();
   const prochains = {};
-  for (const s of series || []) {
+  for (const s of seriesActives) {
     const { numero } = await prochainNumero(admin, s.code, annee);
     prochains[s.code] = formaterNumero(s.code, annee, numero);
   }
@@ -62,7 +65,7 @@ export async function GET(request) {
     ok: true,
     signatureChargee: Boolean(await chargerSignature(admin)),
     factures: (factures || []).map((f) => ({ ...f, partenaireNom: nomPartenaire[f.partenaire_id] || null })),
-    series: series || [],
+    series: seriesActives,
     prochains,
     partenaires: (partenaires || []).map((p) => ({
       id: p.id,
@@ -91,8 +94,8 @@ export async function POST(request) {
   const body = await request.json().catch(() => null);
   if (!body) return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
 
-  const { data: series } = await admin.from("facture_series").select("code");
-  const saisie = validerSaisieFacture(body, (series || []).map((s) => s.code));
+  const { data: series } = await admin.from("facture_series").select("*");
+  const saisie = validerSaisieFacture(body, (series || []).filter((s) => s.active !== false).map((s) => s.code));
   if (saisie.error) return NextResponse.json({ error: saisie.error }, { status: 400 });
 
   const erreurLien = await verifierRattachements(admin, saisie.valeurs);
