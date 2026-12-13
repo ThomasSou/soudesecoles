@@ -1,5 +1,6 @@
 "use client";
 
+import { telechargerAvecJeton } from "../lib/telechargement";
 import AvertissementHelloAsso from "../AvertissementHelloAsso";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -243,6 +244,44 @@ function fichierEnDataUrl(file) {
 // manifestation, un investissement général, un frais de fonctionnement, ou
 // autre) + historique des demandes déjà déposées. Le statut "Remboursé"
 // n'apparaît que lorsque le bureau l'a lui-même indiqué dans le back-office.
+// Factures émises par le Sou à la famille (achat d'un sapin, de repas…),
+// téléchargeables en PDF. Rien ne s'affiche s'il n'y en a aucune.
+function MesFactures({ accessToken }) {
+  const [factures, setFactures] = useState([]);
+  useEffect(() => {
+    if (!accessToken) return;
+    fetch("/api/espace-adherent/factures", { headers: { Authorization: `Bearer ${accessToken}` } })
+      .then((r) => (r.ok ? r.json() : { factures: [] }))
+      .then((d) => setFactures(d.factures || []))
+      .catch(() => {});
+  }, [accessToken]);
+  if (factures.length === 0) return null;
+  return (
+    <div className="border border-slate-200 rounded-xl p-6">
+      <h2 className="font-semibold text-sou-blue mb-3">Mes factures</h2>
+      <ul className="divide-y divide-slate-100">
+        {factures.map((f) => (
+          <li key={f.id} className="py-3 flex justify-between items-center gap-4 text-sm">
+            <div>
+              <p className="text-slate-700">{f.objet}</p>
+              <p className="text-slate-400 text-xs mt-0.5">
+                {f.numero_complet} — {f.date_facture.split("-").reverse().join("/")}
+              </p>
+            </div>
+            <span className="whitespace-nowrap font-medium text-slate-700">{(f.montant_cents / 100).toFixed(2).replace(".", ",")} €</span>
+            <button
+              onClick={() => telechargerAvecJeton(`/api/espace-adherent/factures/${f.id}/pdf`, accessToken, `${f.numero_complet}.pdf`).catch((e) => alert(e.message || "Téléchargement impossible."))}
+              className="text-sou-blue underline text-xs whitespace-nowrap"
+            >
+              Télécharger (PDF)
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function MesRemboursements({ accessToken }) {
   const [demandes, setDemandes] = useState([]);
   const [totalDu, setTotalDu] = useState(0);
@@ -919,6 +958,8 @@ export default function EspaceAdherentPage() {
               </>
             )}
           </div>
+
+          <MesFactures accessToken={accessToken} />
 
           <MesRemboursements accessToken={accessToken} />
 

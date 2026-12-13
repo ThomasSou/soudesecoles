@@ -31,6 +31,10 @@ export async function GET(request) {
     { data: paiements },
     { data: evenements },
     { data: recettes },
+    { data: produits },
+    { data: boutiques },
+    { data: parentsFamilles },
+    { data: famillesAdresses },
   ] = await Promise.all([
     admin.from("factures_emises").select("*").order("date_facture", { ascending: false }).order("numero_complet", { ascending: false }),
     admin.from("facture_series").select("*").order("ordre"),
@@ -44,6 +48,10 @@ export async function GET(request) {
       .eq("sens", "recette")
       .order("date_operation", { ascending: false, nullsFirst: false })
       .limit(300),
+    admin.from("shop_products").select("id, name, price_cents, boutique_id, active").order("position"),
+    admin.from("boutiques").select("id, name, active, position").order("position"),
+    admin.from("parents").select("family_id, first_name, last_name, email").not("family_id", "is", null),
+    admin.from("families").select("id, address_line, postal_code, city"),
   ]);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
@@ -66,6 +74,28 @@ export async function GET(request) {
     signatureChargee: Boolean(await chargerSignature(admin)),
     factures: (factures || []).map((f) => ({ ...f, partenaireNom: nomPartenaire[f.partenaire_id] || null })),
     series: seriesActives,
+    // Produits des boutiques, pour remplir une ligne de facture en un clic.
+    produits: (produits || []).map((p) => ({
+      id: p.id,
+      nom: p.name,
+      prixCents: p.price_cents,
+      boutique: (boutiques || []).find((b) => b.id === p.boutique_id)?.name || "Autres produits",
+      actif: p.active !== false,
+    })),
+    // Familles : pour adresser la facture à une famille (elle la retrouve dans son espace).
+    familles: (() => {
+      const adresses = Object.fromEntries((famillesAdresses || []).map((f) => [f.id, f]));
+      const parFamille = {};
+      for (const p of parentsFamilles || []) (parFamille[p.family_id] ||= []).push(p);
+      return Object.entries(parFamille)
+        .map(([id, ps]) => {
+          const noms = ps.map((p) => `${p.first_name || ""} ${p.last_name || ""}`.trim()).filter(Boolean);
+          const a = adresses[id] || {};
+          return { id, nom: noms.join(" et "), adresse: a.address_line || "", cp: a.postal_code || "", ville: a.city || "" };
+        })
+        .filter((f) => f.nom)
+        .sort((x, y) => x.nom.localeCompare(y.nom, "fr"));
+    })(),
     prochains,
     partenaires: (partenaires || []).map((p) => ({
       id: p.id,
@@ -106,7 +136,7 @@ export async function POST(request) {
     return NextResponse.json({ error: "Choisissez la manifestation pour classer la recette." }, { status: 400 });
   }
 
-  const { facture, error } = await creerFactureNumerotee(admin, saisie.valeurs, auth.parent.id);
+  const { facture, error, sansDetail } = await creerFactureNumerotee(admin, saisie.valeurs, auth.parent.id);
   if (error) return NextResponse.json({ error }, { status: 409 });
 
   let recetteErreur = null;
@@ -119,5 +149,13 @@ export async function POST(request) {
     if (r.error) recetteErreur = r.error;
   }
 
-  return NextResponse.json({ ok: true, facture, recetteErreur });
+  return NextResponse.json({
+    ok: true,
+    facture,
+    recetteErreur,
+    // Migration 0066 pas encore passée : facture émise sans le détail des lignes ni le lien famille.
+    avertissement: sansDetail
+      ? "Facture émise, mais sans le détail des lignes ni le lien avec la famille : la migration 0066 n'est pas encore passée."
+      : null,
+  });
 }
