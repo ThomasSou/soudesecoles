@@ -116,18 +116,38 @@ export async function genererPdfFacture(f, { signature = null } = {}) {
   }
   y = Math.min(yg, yd) - 30;
 
-  // Désignation / montant.
+  // Désignation / montant : tableau détaillé si la facture a des lignes
+  // (quantité × prix unitaire), sinon une seule ligne = l'objet.
+  const detail = Array.isArray(f.lignes) && f.lignes.length ? f.lignes : null;
   page.drawRectangle({ x: G, y: y - 6, width: L, height: 22, color: rgb(0.94, 0.96, 0.98) });
   ecrire("Désignation", G + 8, y, { font: gras, size: 10, color: BLEU });
+  if (detail) {
+    ecrireDroite("Qté", G + L - 190, y, { font: gras, size: 10, color: BLEU });
+    ecrireDroite("Prix unitaire", G + L - 100, y, { font: gras, size: 10, color: BLEU });
+  }
   ecrireDroite("Montant", G + L - 8, y, { font: gras, size: 10, color: BLEU });
   y -= 26;
-  const lignesObjet = lignes(f.objet, normal, 11, L - 130);
-  const ligneY0 = y;
-  for (const t of lignesObjet) {
-    ecrire(t, G + 8, y, { size: 11 });
-    y -= 15;
+  if (detail) {
+    for (const l of detail) {
+      const y0 = y;
+      for (const t of lignes(l.designation, normal, 11, L - 230)) {
+        ecrire(t, G + 8, y, { size: 11 });
+        y -= 15;
+      }
+      ecrireDroite(String(l.quantite).replace(".", ","), G + L - 190, y0, { size: 11 });
+      ecrireDroite(montantTexte(l.prix_unitaire_cents), G + L - 100, y0, { size: 11 });
+      ecrireDroite(montantTexte(l.total_cents), G + L - 8, y0, { size: 11 });
+      y -= 3;
+    }
+  } else {
+    const lignesObjet = lignes(f.objet, normal, 11, L - 130);
+    const ligneY0 = y;
+    for (const t of lignesObjet) {
+      ecrire(t, G + 8, y, { size: 11 });
+      y -= 15;
+    }
+    ecrireDroite(montantTexte(f.montant_cents), G + L - 8, ligneY0, { size: 11 });
   }
-  ecrireDroite(montantTexte(f.montant_cents), G + L - 8, ligneY0, { size: 11 });
   y -= 6;
   page.drawLine({ start: { x: G, y }, end: { x: G + L, y }, thickness: 0.6, color: rgb(0.8, 0.84, 0.88) });
   y -= 22;

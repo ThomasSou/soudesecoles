@@ -32,6 +32,8 @@ const champ = "w-full border border-slate-300 rounded-lg px-3 py-2 text-sm";
 
 function FormulaireFacture({ accessToken, donnees, partenaireInitial, onDone, onCancel }) {
   const { series, prochains, partenaires, periodes, paiements, evenements } = donnees;
+  const produits = donnees.produits || [];
+  const familles = donnees.familles || [];
   const [serie, setSerie] = useState(series[0]?.code || "F");
   const [typePiece, setTypePiece] = useState("facture");
   const [dateFacture, setDateFacture] = useState(aujourdhui());
@@ -39,8 +41,11 @@ function FormulaireFacture({ accessToken, donnees, partenaireInitial, onDone, on
   const [periodeId, setPeriodeId] = useState("");
   const [paiementId, setPaiementId] = useState("");
   const [client, setClient] = useState({ raison: "", forme: "", siren: "", adresse: "", cp: "", ville: "" });
-  const [objet, setObjet] = useState("");
-  const [montant, setMontant] = useState("");
+  const [objet, setObjet] = useState(""); // résumé facultatif : sinon fabriqué à partir des lignes
+  const LIGNE_VIDE = { designation: "", quantite: "1", prix: "" };
+  const [lignes, setLignes] = useState([{ ...LIGNE_VIDE }]);
+  const [familyId, setFamilyId] = useState("");
+  const [rechercheFamille, setRechercheFamille] = useState("");
   const [acquitteeLe, setAcquitteeLe] = useState(aujourdhui());
   const [moyen, setMoyen] = useState("virement");
   const [reference, setReference] = useState("");
@@ -75,10 +80,17 @@ function FormulaireFacture({ accessToken, donnees, partenaireInitial, onDone, on
     setPeriodeId(id);
     const p = periodes.find((x) => x.id === id);
     if (!p) return;
-    if (!objet) {
-      setObjet(`Partenariat — Pack ${NIVEAU_LIBELLE[p.niveau] || ""} ${p.debut.slice(0, 4)}`.replace("  ", " "));
-    }
-    if (!montant && p.montant_annonce_cents) setMontant((p.montant_annonce_cents / 100).toFixed(2));
+    setLignes((ls) => {
+      const [premiere, ...reste] = ls;
+      return [
+        {
+          ...premiere,
+          designation: premiere.designation || `Partenariat — Pack ${NIVEAU_LIBELLE[p.niveau] || ""} ${p.debut.slice(0, 4)}`.replace("  ", " "),
+          prix: premiere.prix || (p.montant_annonce_cents ? (p.montant_annonce_cents / 100).toFixed(2) : ""),
+        },
+        ...reste,
+      ];
+    });
   }
   function choisirPaiement(id) {
     setPaiementId(id);
@@ -87,7 +99,7 @@ function FormulaireFacture({ accessToken, donnees, partenaireInitial, onDone, on
     setAcquitteeLe(p.recu_le);
     setMoyen(p.moyen in MOYENS ? p.moyen : "autre");
     if (p.reference) setReference(p.reference);
-    if (!montant) setMontant((p.montant_cents / 100).toFixed(2));
+    setLignes((ls) => (ls.length === 1 && !ls[0].prix ? [{ ...ls[0], prix: (p.montant_cents / 100).toFixed(2) }] : ls));
   }
   function changerSerie(code) {
     setSerie(code);
@@ -115,7 +127,8 @@ function FormulaireFacture({ accessToken, donnees, partenaireInitial, onDone, on
         clientCodePostal: client.cp,
         clientVille: client.ville,
         objet,
-        montant,
+        lignes: lignes.map((l) => ({ designation: l.designation, quantite: l.quantite, prixUnitaire: l.prix })),
+        familyId: familyId || null,
         acquitteeLe,
         moyenPaiement: moyen,
         paiementReference: reference,
@@ -131,6 +144,7 @@ function FormulaireFacture({ accessToken, donnees, partenaireInitial, onDone, on
       setErreur(d.error || "Émission impossible.");
       return;
     }
+    if (d.avertissement) alert(d.avertissement);
     onDone(d);
   }
 
@@ -139,11 +153,15 @@ function FormulaireFacture({ accessToken, donnees, partenaireInitial, onDone, on
       <div className="grid sm:grid-cols-3 gap-3">
         <label className="text-sm">
           Série
-          <select value={serie} onChange={(e) => changerSerie(e.target.value)} className={champ}>
-            {series.map((s) => (
-              <option key={s.code} value={s.code}>{s.code} — {s.libelle}</option>
-            ))}
-          </select>
+          {series.length > 1 ? (
+            <select value={serie} onChange={(e) => changerSerie(e.target.value)} className={champ}>
+              {series.map((s) => (
+                <option key={s.code} value={s.code}>{s.code} — {s.libelle}</option>
+              ))}
+            </select>
+          ) : (
+            <span className={`${champ} block bg-slate-50`}>{series[0] ? `${series[0].code} — ${series[0].libelle}` : "F"}</span>
+          )}
           <span className="block text-xs text-slate-500 mt-0.5">
             Prochain numéro : <strong>{prochains[serie]}</strong> (attribué à l&apos;émission)
           </span>
@@ -199,6 +217,33 @@ function FormulaireFacture({ accessToken, donnees, partenaireInitial, onDone, on
         )}
       </div>
 
+      <div className="text-sm">
+        <label className="block">
+          Famille (facultatif) — la facture apparaîtra dans son espace famille
+          <input
+            list="factures-familles"
+            value={rechercheFamille}
+            onChange={(e) => {
+              const v = e.target.value;
+              setRechercheFamille(v);
+              const f = familles.find((x) => x.nom === v);
+              setFamilyId(f ? f.id : "");
+              if (f) {
+                setClient({ raison: f.nom, forme: "", siren: "", adresse: f.adresse, cp: f.cp, ville: f.ville });
+              }
+            }}
+            placeholder="Tapez un nom de parent…"
+            className={champ}
+          />
+          <datalist id="factures-familles">
+            {familles.map((f) => <option key={f.id} value={f.nom} />)}
+          </datalist>
+        </label>
+        <span className={`block text-xs mt-0.5 ${familyId ? "text-green-700" : "text-slate-500"}`}>
+          {familyId ? "✓ Famille reconnue : la facture sera visible dans son espace." : rechercheFamille ? "Aucune famille ne correspond exactement : choisissez un nom dans la liste." : "Laissez vide pour une entreprise ou un client hors école."}
+        </span>
+      </div>
+
       <div className="space-y-2">
         <p className="text-sm font-semibold text-slate-700">Client</p>
         <div className="grid sm:grid-cols-3 gap-3">
@@ -229,23 +274,65 @@ function FormulaireFacture({ accessToken, donnees, partenaireInitial, onDone, on
         </div>
       </div>
 
-      <div className="grid sm:grid-cols-3 gap-3">
-        <label className="text-sm sm:col-span-2">
-          Objet
-          <input
-            required
-            value={objet}
-            onChange={(e) => setObjet(e.target.value)}
-            className={champ}
-            placeholder="Partenariat — Pack Argent 2026 / Location d'une table — Marché de Noël"
-          />
+      <div className="space-y-2">
+        <p className="text-sm font-semibold text-slate-700">Articles</p>
+        {lignes.map((l, i) => {
+          const maj = (ch) => setLignes((ls) => ls.map((x, k) => (k === i ? { ...x, ...ch } : x)));
+          const total = (Number(String(l.quantite).replace(",", ".")) || 0) * (Number(String(l.prix).replace(",", ".")) || 0);
+          return (
+            <div key={i} className="grid grid-cols-12 gap-2 items-end">
+              <label className="text-xs col-span-12 sm:col-span-6">
+                Désignation
+                <input value={l.designation} onChange={(e) => maj({ designation: e.target.value })} className={champ} placeholder="Sapin Nordmann 100/150, Tartiflette…" />
+              </label>
+              <label className="text-xs col-span-3 sm:col-span-1">
+                Qté
+                <input value={l.quantite} onChange={(e) => maj({ quantite: e.target.value })} className={champ} inputMode="decimal" />
+              </label>
+              <label className="text-xs col-span-4 sm:col-span-2">
+                Prix unitaire €
+                <input value={l.prix} onChange={(e) => maj({ prix: e.target.value })} className={champ} inputMode="decimal" placeholder="0,00" />
+              </label>
+              <span className="col-span-3 sm:col-span-2 text-sm font-semibold text-right pb-2">{total ? euros(Math.round(total * 100)) : ""}</span>
+              <button type="button" onClick={() => setLignes((ls) => (ls.length > 1 ? ls.filter((_, k) => k !== i) : [{ ...LIGNE_VIDE }]))} className="col-span-2 sm:col-span-1 text-xs text-red-600 pb-2">
+                retirer
+              </button>
+            </div>
+          );
+        })}
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <select
+            value=""
+            onChange={(e) => {
+              const p = produits.find((x) => x.id === e.target.value);
+              if (!p) return;
+              const nouvelle = { designation: p.nom, quantite: "1", prix: (p.prixCents / 100).toFixed(2) };
+              setLignes((ls) => (ls.length === 1 && !ls[0].designation && !ls[0].prix ? [nouvelle] : [...ls, nouvelle]));
+            }}
+            className="border border-slate-300 rounded-lg px-2 py-1.5 text-sm"
+          >
+            <option value="">+ Ajouter un produit des boutiques…</option>
+            {[...new Set(produits.map((p) => p.boutique))].map((b) => (
+              <optgroup key={b} label={b}>
+                {produits.filter((p) => p.boutique === b).map((p) => (
+                  <option key={p.id} value={p.id}>{p.nom} — {euros(p.prixCents)}{p.actif ? "" : " (masqué)"}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <button type="button" onClick={() => setLignes((ls) => [...ls, { ...LIGNE_VIDE }])} className="text-sou-blue underline">
+            + Ligne libre
+          </button>
+          <span className="ml-auto font-bold">
+            Total : {euros(Math.round(lignes.reduce((t, l) => t + (Number(String(l.quantite).replace(",", ".")) || 0) * (Number(String(l.prix).replace(",", ".")) || 0), 0) * 100))}
+          </span>
+        </div>
+        <label className="text-sm block">
+          Objet (résumé, facultatif)
+          <input value={objet} onChange={(e) => setObjet(e.target.value)} className={champ} placeholder="Laissé vide : le résumé des articles est utilisé (ex. « 1 × Sapin, 4 × Tartiflette »)" />
           <span className="block text-xs text-slate-500 mt-0.5">
             La contrepartie seulement : un don ne se facture pas (reçu fiscal Cerfa).
           </span>
-        </label>
-        <label className="text-sm">
-          Montant (€, sans TVA)
-          <input required value={montant} onChange={(e) => setMontant(e.target.value)} className={champ} inputMode="decimal" placeholder="0,00" />
         </label>
       </div>
 

@@ -66,8 +66,28 @@ export function validerSaisieFacture(body, seriesConnues) {
     return { error: "Le SIREN doit comporter 9 chiffres." };
   }
 
-  const objet = texte(body?.objet, 300);
-  if (!objet) return { error: "L'objet de la facture est obligatoire." };
+  // Lignes de la facture (article, quantité, prix unitaire). Sans ligne
+  // détaillée, on garde l'ancienne saisie « objet + montant ».
+  const lignes = [];
+  for (const l of (Array.isArray(body?.lignes) ? body.lignes : []).slice(0, 50)) {
+    const designation = texte(l?.designation, 200);
+    const brutPrix = String(l?.prixUnitaire ?? "").trim();
+    if (!designation && !brutPrix) continue; // ligne laissée vide
+    if (!designation) return { error: "Chaque ligne doit avoir une désignation." };
+    if (OBJET_DON.test(designation)) {
+      return { error: "Un don ne se facture pas : il fait l'objet d'un reçu fiscal (Cerfa 2041-MEC-SD)." };
+    }
+    const quantite = Number(String(l?.quantite ?? "1").replace(",", "."));
+    if (!Number.isFinite(quantite) || quantite <= 0) return { error: `Quantité invalide pour « ${designation} ».` };
+    const prix = Number(brutPrix.replace(",", "."));
+    if (!Number.isFinite(prix) || prix < 0) return { error: `Prix unitaire invalide pour « ${designation} ».` };
+    const pu = Math.round(prix * 100);
+    lignes.push({ designation, quantite, prix_unitaire_cents: pu, total_cents: Math.round(quantite * pu) });
+  }
+
+  const resume = lignes.map((l) => `${String(l.quantite).replace(".", ",")} × ${l.designation}`).join(", ");
+  const objet = texte(body?.objet, 300) || resume.slice(0, 300);
+  if (!objet) return { error: "Ajoutez au moins une ligne (ou l'objet de la facture)." };
   if (OBJET_DON.test(objet)) {
     return {
       error:
@@ -75,7 +95,9 @@ export function validerSaisieFacture(body, seriesConnues) {
     };
   }
 
-  const montant = Number(String(body?.montant ?? "").replace(",", "."));
+  const montant = lignes.length
+    ? lignes.reduce((t, l) => t + l.total_cents, 0) / 100
+    : Number(String(body?.montant ?? "").replace(",", "."));
   if (!Number.isFinite(montant) || montant <= 0) return { error: "Le montant doit être supérieur à 0." };
 
   let donCents = null;
@@ -106,6 +128,8 @@ export function validerSaisieFacture(body, seriesConnues) {
       partenaire_id: body?.partenaireId || null,
       periode_id: body?.periodeId || null,
       partenaire_paiement_id: body?.partenairePaiementId || null,
+      lignes: lignes.length ? lignes : null,
+      family_id: body?.familyId || null,
     },
   };
 }
@@ -139,7 +163,8 @@ export async function prochainNumero(admin, serie, annee) {
 // par la contrainte d'unicité (serie, annee, numero) : la perdante recommence
 // avec le numéro suivant — aucun numéro n'est consommé par un échec.
 export async function creerFactureNumerotee(admin, valeurs, parentId) {
-  for (let essai = 0; essai < 5; essai++) {
+  let sansDetail = false;
+  for (let essai = 0; essai < 6; essai++) {
     const { numero, dateDerniere } = await prochainNumero(admin, valeurs.serie, valeurs.annee);
     // Numérotation chronologique : pas de facture antidatée par rapport à la précédente.
     if (dateDerniere && valeurs.date_facture < dateDerniere) {
@@ -157,7 +182,15 @@ export async function creerFactureNumerotee(admin, valeurs, parentId) {
       })
       .select("*")
       .single();
-    if (!error) return { facture: data };
+    if (!error) return { facture: data, sansDetail };
+    // Migration 0066 pas encore passée : la facture est émise quand même,
+    // l'objet résume les lignes (le détail et le lien famille sont perdus).
+    if (error.code === "42703" && /lignes|family_id/.test(error.message || "") && !sansDetail) {
+      sansDetail = true;
+      delete valeurs.lignes;
+      delete valeurs.family_id;
+      continue;
+    }
     if (error.code !== "23505") return { error: error.message };
   }
   return { error: "Numérotation impossible pour le moment (conflit). Réessayez." };
@@ -203,6 +236,10 @@ export function adresseClient(f) {
 
 // Vérifie que période et paiement appartiennent bien au partenaire choisi.
 export async function verifierRattachements(admin, v) {
+  if (v.family_id) {
+    const { data } = await admin.from("families").select("id").eq("id", v.family_id).maybeSingle();
+    if (!data) return "Famille introuvable.";
+  }
   if (v.partenaire_id) {
     const { data } = await admin.from("partenaires").select("id").eq("id", v.partenaire_id).maybeSingle();
     if (!data) return "Partenaire introuvable.";
