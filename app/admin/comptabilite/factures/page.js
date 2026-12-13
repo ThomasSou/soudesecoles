@@ -32,7 +32,7 @@ const champ = "w-full border border-slate-300 rounded-lg px-3 py-2 text-sm";
 
 function FormulaireFacture({ accessToken, donnees, partenaireInitial, onDone, onCancel }) {
   const { series, prochains, partenaires, periodes, paiements, evenements } = donnees;
-  const [serie, setSerie] = useState(partenaireInitial ? "PA" : series[0]?.code || "PA");
+  const [serie, setSerie] = useState(series[0]?.code || "F");
   const [typePiece, setTypePiece] = useState("facture");
   const [dateFacture, setDateFacture] = useState(aujourdhui());
   const [partenaireId, setPartenaireId] = useState(partenaireInitial || "");

@@ -74,7 +74,7 @@ Permissions actuelles : `familles`, `demandes`, `messages`, `emails`, `boutique`
 | `stats.js` | Incrémentation des compteurs de fréquentation |
 | `anneeScolaire.js` | Année scolaire courante et validité d'une adhésion |
 | `adminAuth.js` | Authentification et permissions du back-office |
-| `facturesEmises.js` | Factures émises par le Sou : séries PA/MN, numérotation continue sans trou (une facture s'annule, ne se supprime jamais), recette liée en compta, refus de facturer un don |
+| `facturesEmises.js` | Factures émises par le Sou : série unique F depuis déc. 2026 (PA/MN gardées pour l'historique, migration 0065), numérotation continue sans trou (une facture s'annule, ne se supprime jamais), recette liée en compta, refus de facturer un don |
 | `stockDictee.js` | Stock du local : lit une saisie dictée (nombres en lettres, unités, dates de péremption) et la rapproche des articles connus (noms + alias appris) ; calcul de la consommation entre deux inventaires |
 | `facturePdf.js` | PDF d'une facture (bibliothèque `pdf-lib`, ajoutée pour cet export) : logo, mentions légales, « acquittée le… par… », signature du président |
 
